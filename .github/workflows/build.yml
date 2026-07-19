@@ -1,5 +1,3 @@
-# Move this file to .github/workflows/build.yml after the repository token is
-# authorized with the GitHub Actions workflow scope.
 name: Build and test
 
 on:
