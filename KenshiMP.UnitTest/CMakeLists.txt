@@ -21,3 +21,5 @@ target_link_libraries(KenshiMP.UnitTest PRIVATE
     KenshiMP.Scanner
     spdlog::spdlog
 )
+
+add_test(NAME KenshiMP.UnitTest COMMAND KenshiMP.UnitTest)
