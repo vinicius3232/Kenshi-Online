@@ -8,6 +8,7 @@ add_executable(KenshiMP.Server
     zone_manager.cpp
     combat_resolver.cpp
     world_persistence.cpp
+    authority_validator.cpp
 )
 
 target_include_directories(KenshiMP.Server PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
