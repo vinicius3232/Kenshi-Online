@@ -70,6 +70,13 @@ if errorlevel 1 (
     echo [OK] All tests passed.
 )
 
+build\bin\Release\KenshiMP.Script.Test.exe
+if errorlevel 1 (
+    echo [WARN] Some scripting tests failed.
+) else (
+    echo [OK] All scripting tests passed.
+)
+
 echo.
 echo  ========================================
 echo   BUILD SUCCESSFUL

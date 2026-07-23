@@ -4,6 +4,7 @@
 #include "kmp/protocol.h"
 #include "kmp/messages.h"
 #include "kmp/constants.h"
+#include "kmp/script/script_engine.h"
 #include "upnp.h"
 #include <enet/enet.h>
 #include <unordered_map>
@@ -65,19 +66,28 @@ struct SavedPlayer {
     std::vector<EntityID> entityIds;
 };
 
-class GameServer {
+class GameServer : public script::IScriptHost {
 public:
     bool Start(const ServerConfig& config);
     void Stop();
     void Update(float deltaTime);
 
     // Admin commands
-    void KickPlayer(PlayerID id, const std::string& reason);
+    bool KickPlayer(PlayerID id, const std::string& reason) override;
     void BroadcastSystemMessage(const std::string& message);
     void SaveWorld();
     void LoadWorld();
     void PrintStatus();
     void PrintPlayers();
+
+    // ── script::IScriptHost (server-side scripting bridge — see KenshiMP.Script) ──
+    void Broadcast(const std::string& message) override;
+    bool SendToPlayer(PlayerID playerId, const std::string& message) override;
+    std::vector<script::ScriptPlayerInfo> GetPlayers() override;
+    std::optional<script::ScriptPlayerInfo> GetPlayer(PlayerID playerId) override;
+    std::optional<script::ScriptEntityInfo> GetEntity(EntityID entityId) override;
+    bool TeleportEntity(EntityID entityId, float x, float y, float z) override;
+    bool GiveItem(EntityID entityId, uint32_t itemTemplateId, uint32_t quantity) override;
 
 private:
     // Network
@@ -126,8 +136,8 @@ private:
     void SendWorldSnapshot(ConnectedPlayer& player);
 
     // Helpers
-    ConnectedPlayer* GetPlayer(ENetPeer* peer);
-    ConnectedPlayer* GetPlayer(PlayerID id);
+    ConnectedPlayer* FindPlayer(ENetPeer* peer);
+    ConnectedPlayer* FindPlayer(PlayerID id);
     PlayerID NextPlayerId();
 
     // Query handler (responds without handshake for server browser)

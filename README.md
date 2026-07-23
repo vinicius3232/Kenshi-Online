@@ -14,6 +14,7 @@ Kenshi-Online adds seamless multiplayer to Kenshi using native MyGUI integration
 - **Server-authoritative** combat and world state
 - **Native MyGUI HUD** - status bar, chat with timestamps, player list, debug log
 - **Client commands** - `/tp`, `/time`, `/kick`, `/announce`, `/connect`, `/disconnect`, `/pos`, `/players`, `/status`, `/entities`, `/ping`, `/debug`, `/help`
+- **Server-side scripting** - write mod logic in JavaScript, no C++ recompile needed (see [docs/docs_serverside_scripting_reference.md](docs/docs_serverside_scripting_reference.md))
 - **Just launch and play** - Ogre plugin injection, no manual setup
 
 ## Architecture
@@ -25,6 +26,7 @@ KenshiMP.Server.exe      -> Dedicated server (host on VPS or locally)
 KenshiMP.MasterServer.exe-> Centralized server browser registry (port 27801)
 KenshiMP.Common.lib      -> Shared types, protocol, serialization
 KenshiMP.Scanner.lib     -> Pattern scanning, MinHook wrapper
+KenshiMP.Script.lib      -> Embedded QuickJS engine, loads scripts/*.js on the server
 ```
 
 ## Quick Start
@@ -129,12 +131,14 @@ build/bin/Release/
     KenshiMP.TestClient.exe     # Fake player for testing
     KenshiMP.IntegrationTest.exe
     KenshiMP.UnitTest.exe
+    KenshiMP.Script.Test.exe    # Scripting engine tests (no game required)
 ```
 
-### Dependencies (bundled as submodules in `lib/`)
+### Dependencies (bundled in `lib/`)
 - [ENet 1.3.x](https://github.com/lsalzman/enet) -- reliable UDP networking
 - [MinHook 1.3.3](https://github.com/TsudaKageyu/minhook) -- x64 API hooking
 - [nlohmann/json](https://github.com/nlohmann/json) -- JSON for C++
+- [QuickJS-ng 0.10.1](https://github.com/quickjs-ng/quickjs) -- embedded JS engine for server-side scripting (trimmed to the core interpreter, see `lib/quickjs-ng/CMakeLists.txt`)
 - [spdlog](https://github.com/gabime/spdlog) -- fast logging
 - [Dear ImGui](https://github.com/ocornut/imgui) -- debug overlay (optional)
 

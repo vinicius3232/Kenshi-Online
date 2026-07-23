@@ -1,5 +1,6 @@
 #include "server.h"
 #include "kmp/config.h"
+#include "kmp/script/script_engine.h"
 #include <spdlog/spdlog.h>
 #include <spdlog/sinks/stdout_color_sinks.h>
 #include <spdlog/sinks/basic_file_sink.h>
@@ -90,13 +91,23 @@ int main(int argc, char* argv[]) {
                 std::cout << "  kick <id> - Kick a player" << std::endl;
                 std::cout << "  say <msg> - Broadcast system message" << std::endl;
                 std::cout << "  save    - Save world state" << std::endl;
+                std::cout << "  reload  - Reload scripts/*.js without restarting" << std::endl;
                 std::cout << "  stop    - Shutdown server" << std::endl;
+                for (auto& [name, desc] : kmp::script::ScriptEngine::Get().GetCommands()) {
+                    std::cout << "  " << name << " - " << desc << " (script)" << std::endl;
+                }
             } else if (line == "status") {
                 server.PrintStatus();
             } else if (line == "players") {
                 server.PrintPlayers();
             } else if (line == "save") {
                 server.SaveWorld();
+            } else if (line == "reload") {
+                if (kmp::script::ScriptEngine::Get().Reload()) {
+                    std::cout << "Scripts reloaded." << std::endl;
+                } else {
+                    std::cout << "Script reload failed — check the log." << std::endl;
+                }
             } else if (line.substr(0, 4) == "say ") {
                 server.BroadcastSystemMessage(line.substr(4));
             } else if (line.substr(0, 5) == "kick ") {
@@ -107,7 +118,12 @@ int main(int argc, char* argv[]) {
                     std::cout << "Usage: kick <player_id>" << std::endl;
                 }
             } else if (!line.empty()) {
-                std::cout << "Unknown command. Type 'help' for commands." << std::endl;
+                std::string output;
+                if (kmp::script::ScriptEngine::Get().TryExecuteCommand(line, output)) {
+                    std::cout << output << std::endl;
+                } else {
+                    std::cout << "Unknown command. Type 'help' for commands." << std::endl;
+                }
             }
         }
     });

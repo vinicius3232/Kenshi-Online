@@ -37,10 +37,15 @@ add_subdirectory(lib/spdlog EXCLUDE_FROM_ALL)
 set(JSON_BuildTests OFF CACHE INTERNAL "")
 add_subdirectory(lib/json EXCLUDE_FROM_ALL)
 
+# QuickJS-ng (server-side scripting engine — see lib/quickjs-ng/CMakeLists.txt
+# for why this isn't the upstream build script)
+add_subdirectory(lib/quickjs-ng EXCLUDE_FROM_ALL)
+
 
 # ── Our projects ──
 add_subdirectory(KenshiMP.Common)
 add_subdirectory(KenshiMP.Scanner)
+add_subdirectory(KenshiMP.Script)
 add_subdirectory(KenshiMP.Core)
 add_subdirectory(KenshiMP.Server)
 add_subdirectory(KenshiMP.MasterServer)
@@ -49,3 +54,4 @@ add_subdirectory(KenshiMP.TestClient)
 add_subdirectory(KenshiMP.IntegrationTest)
 add_subdirectory(KenshiMP.UnitTest)
 add_subdirectory(KenshiMP.LiveTest)
+add_subdirectory(KenshiMP.Script.Test)

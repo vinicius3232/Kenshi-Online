@@ -13,6 +13,7 @@ add_executable(KenshiMP.Server
 target_include_directories(KenshiMP.Server PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(KenshiMP.Server PRIVATE
     KenshiMP.Common
+    KenshiMP.Script
     enet
     spdlog::spdlog
     nlohmann_json::nlohmann_json
@@ -21,6 +22,14 @@ target_link_libraries(KenshiMP.Server PRIVATE
     ole32
     oleaut32
     iphlpapi
+)
+
+# Copy the scripts/ folder next to the server exe so it works out of the box
+add_custom_command(TARGET KenshiMP.Server POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+        "${CMAKE_SOURCE_DIR}/scripts"
+        "$<TARGET_FILE_DIR:KenshiMP.Server>/scripts"
+    COMMENT "Copying scripts/ next to KenshiMP.Server"
 )
 
 # Copy server exe to Kenshi directory so the Host button can find it

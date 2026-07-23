@@ -259,6 +259,27 @@ Each phase lists status: WORKING, PARTIAL, or DEFERRED.
 
 ---
 
+## Phase 13: Server-side Scripting
+
+**Status: PARTIAL**
+
+| Component | File | Status |
+|-----------|------|--------|
+| QuickJS-ng embedded in KenshiMP.Server | lib/quickjs-ng, KenshiMP.Script/ | WORKING |
+| Script loading + `/reload` | script_engine.cpp | WORKING |
+| Events: serverStart/playerJoin/playerLeave/chatMessage/combatHit/itemPickup/itemDrop/tick | server.cpp Emit* call sites | WORKING |
+| Commands via `kmp.registerCommand` | script_engine.cpp TryExecuteCommand | WORKING (console only) |
+| Actions: broadcast/sendToPlayer/kickPlayer/getPlayers/getPlayer/getEntity | script_bindings.cpp | WORKING |
+| `kmp.teleportEntity` | script_bindings.cpp | PARTIAL — updates server truth, not the owning client's local object (needs new S2C message) |
+| `kmp.giveItem` | script_bindings.cpp | DEFERRED — no wire message exists for server-granted items |
+| Script commands reachable from in-game chat (`/`) | — | DEFERRED — currently console-only |
+
+**Flow:** Server starts → ScriptEngine loads `scripts/*.js` → GameServer emits typed events at existing integration points → scripts call back into `kmp.*` via the `IScriptHost` adapter.
+
+See [docs_serverside_scripting_reference.md](docs_serverside_scripting_reference.md) for the full API.
+
+---
+
 ## Summary
 
 | Phase | Name | Status |
@@ -276,10 +297,12 @@ Each phase lists status: WORKING, PARTIAL, or DEFERRED.
 | 10 | Building & Door Sync | WORKING |
 | 11 | Disconnect & Recovery | WORKING |
 | 12 | Server Infrastructure | WORKING |
+| 13 | Server-side Scripting | PARTIAL |
 
-**13/13 phases WORKING**
+**13/14 phases WORKING, 1 PARTIAL**
 
 ### Remaining Polish (Low Priority)
 
 1. **Visual building spawning** — Ghost entities tracked in registry but no game objects created. Needs building factory RE for in-place replay spawning.
 2. **Admin commands expansion** — Currently: kick, setTime, setWeather, announce. Could add: ban list persistence, whitelist, server password.
+3. **Scripting protocol gaps** — `kmp.teleportEntity`/`kmp.giveItem` need new S2C message types handled in KenshiMP.Core; script commands need a chat `/`-prefix route.

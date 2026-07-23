@@ -80,10 +80,16 @@ bool GameServer::Start(const ServerConfig& config) {
     // Connect to master server for server browser registration
     ConnectToMaster();
 
+    // Start the server-side scripting engine (loads scripts/*.js)
+    script::ScriptEngine::Get().Initialize(this, "scripts");
+
     return true;
 }
 
 void GameServer::Stop() {
+    // Stop scripts first so no listener can fire mid-teardown
+    script::ScriptEngine::Get().Shutdown();
+
     // Deregister from master server
     SendMasterDeregister();
     if (m_masterPeer) {
@@ -185,7 +191,7 @@ void GameServer::Update(float deltaTime) {
         std::vector<EntityID> orphans;
         for (const auto& [eid, entity] : m_entities) {
             // owner == 0 means server-owned (world entity), skip those
-            if (entity.owner != 0 && !GetPlayer(entity.owner)) {
+            if (entity.owner != 0 && !FindPlayer(entity.owner)) {
                 orphans.push_back(eid);
             }
         }
@@ -216,6 +222,9 @@ void GameServer::Update(float deltaTime) {
     // Master server heartbeat
     UpdateMasterConnection(deltaTime);
 
+    // Server-side scripting tick (economy timers, scheduled spawns, etc.)
+    script::ScriptEngine::Get().EmitTick(deltaTime, m_serverTick);
+
     // Flush all queued outgoing packets immediately so clients
     // receive responses within the same tick rather than waiting
     // for the next enet_host_service call.
@@ -240,7 +249,7 @@ void GameServer::HandleConnect(ENetPeer* peer) {
 }
 
 void GameServer::HandleDisconnect(ENetPeer* peer) {
-    ConnectedPlayer* player = GetPlayer(peer);
+    ConnectedPlayer* player = FindPlayer(peer);
     if (player) {
         spdlog::info("GameServer: Player '{}' (ID: {}) disconnected", player->name, player->id);
 
@@ -292,6 +301,8 @@ void GameServer::HandleDisconnect(ENetPeer* peer) {
 
         // Broadcast system message
         BroadcastSystemMessage(leavingName + " left the game");
+
+        script::ScriptEngine::Get().EmitPlayerLeave(leavingId, leavingName, 0 /*disconnect*/);
     }
     peer->data = nullptr;
 }
@@ -331,138 +342,138 @@ void GameServer::HandlePacket(ENetPeer* peer, const uint8_t* data, size_t size, 
         HandleHandshake(peer, reader);
         break;
     case MessageType::C2S_PositionUpdate: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandlePositionUpdate(*player, reader);
         break;
     }
     case MessageType::C2S_MoveCommand: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleMoveCommand(*player, reader);
         break;
     }
     case MessageType::C2S_AttackIntent: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleAttackIntent(*player, reader);
         break;
     }
     case MessageType::C2S_ChatMessage: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleChatMessage(*player, reader);
         break;
     }
     case MessageType::C2S_BuildRequest: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleBuildRequest(*player, reader);
         break;
     }
     case MessageType::C2S_EntitySpawnReq: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleEntitySpawnReq(*player, reader);
         break;
     }
     case MessageType::C2S_EntityDespawnReq: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleEntityDespawnReq(*player, reader);
         break;
     }
     case MessageType::C2S_EquipmentUpdate: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleEquipmentUpdate(*player, reader);
         break;
     }
     case MessageType::C2S_ZoneRequest: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleZoneRequest(*player, reader);
         break;
     }
     case MessageType::C2S_ItemPickup: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleItemPickup(*player, reader);
         break;
     }
     case MessageType::C2S_ItemDrop: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleItemDrop(*player, reader);
         break;
     }
     case MessageType::C2S_TradeRequest: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleTradeRequest(*player, reader);
         break;
     }
     case MessageType::C2S_SquadCreate: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleSquadCreate(*player, reader);
         break;
     }
     case MessageType::C2S_SquadAddMember: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleSquadAddMember(*player, reader);
         break;
     }
     case MessageType::C2S_FactionRelation: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleFactionRelation(*player, reader);
         break;
     }
     case MessageType::C2S_BuildDismantle: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleBuildDismantle(*player, reader);
         break;
     }
     case MessageType::C2S_BuildRepair: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleBuildRepair(*player, reader);
         break;
     }
     case MessageType::C2S_CombatStance: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleCombatStance(*player, reader);
         break;
     }
     case MessageType::C2S_CombatKO: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleCombatKO(*player, reader);
         break;
     }
     case MessageType::C2S_CombatDeath: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleCombatDeath(*player, reader);
         break;
     }
     case MessageType::C2S_LimbHealth: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleLimbHealth(*player, reader);
         break;
     }
     case MessageType::C2S_StatusEffect: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleStatusEffect(*player, reader);
         break;
     }
     case MessageType::C2S_ItemTransfer: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleItemTransfer(*player, reader);
         break;
     }
     case MessageType::C2S_DoorInteract: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleDoorInteract(*player, reader);
         break;
     }
     case MessageType::C2S_AdminCommand: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleAdminCommand(*player, reader);
         break;
     }
     case MessageType::C2S_LobbyReady: {
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) HandleLobbyReady(*player, reader);
         break;
     }
     case MessageType::C2S_Keepalive: {
         // Reset activity timer and send ack
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) {
             player->lastUpdate = m_uptime;
             PacketWriter ackWriter;
@@ -481,7 +492,7 @@ void GameServer::HandlePacket(ENetPeer* peer, const uint8_t* data, size_t size, 
         // Don't call HandleDisconnect here — just tell ENet to disconnect.
         // The ENET_EVENT_TYPE_DISCONNECT event will fire and call HandleDisconnect
         // exactly once, preventing double-cleanup and peer slot reuse races.
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) {
             spdlog::info("GameServer: Player '{}' sent graceful disconnect", player->name);
         }
@@ -494,7 +505,7 @@ void GameServer::HandlePacket(ENetPeer* peer, const uint8_t* data, size_t size, 
     case MessageType::C2S_PipelineSnapshot:
     case MessageType::C2S_PipelineEvent: {
         // Pipeline debug: pure relay — server doesn't interpret, just forwards to all other clients
-        auto* player = GetPlayer(peer);
+        auto* player = FindPlayer(peer);
         if (player) {
             MessageType fwdType = (header.type == MessageType::C2S_PipelineSnapshot)
                 ? MessageType::S2C_PipelineSnapshot : MessageType::S2C_PipelineEvent;
@@ -708,6 +719,8 @@ void GameServer::HandleHandshake(ENetPeer* peer, PacketReader& reader) {
     SendWorldSnapshot(m_players[id]);
 
     BroadcastSystemMessage(player.name + " joined the game");
+
+    script::ScriptEngine::Get().EmitPlayerJoin(id, sanitizedName);
 }
 
 void GameServer::HandleServerQuery(ENetPeer* peer, PacketReader& reader) {
@@ -858,7 +871,12 @@ void GameServer::HandleAttackIntent(ConnectedPlayer& player, PacketReader& reade
 
         spdlog::info("GameServer: Entity {} killed by {} (owned by {})",
                      msg.targetId, msg.attackerId, player.name);
-    } else if (result.wasKO) {
+    }
+
+    script::ScriptEngine::Get().EmitCombatHit(msg.attackerId, msg.targetId, result.resultHealth,
+                                               result.wasBlocked, result.wasKO, result.wasDeath);
+
+    if (result.wasKO && !result.wasDeath) {
         PacketWriter koWriter;
         koWriter.WriteHeader(MessageType::S2C_CombatKO);
         MsgCombatKO ko{};
@@ -882,6 +900,13 @@ void GameServer::HandleChatMessage(ConnectedPlayer& player, PacketReader& reader
     if (message.empty()) return;
 
     spdlog::info("[Chat] {}: {}", player.name, message);
+
+    // Let scripts observe/veto/rewrite chat messages before they go out.
+    if (!script::ScriptEngine::Get().EmitChatMessage(player.id, player.name, message)) {
+        spdlog::debug("GameServer: Chat message from '{}' cancelled by script", player.name);
+        return;
+    }
+    if (message.empty()) return;
 
     // Broadcast to all OTHER players (don't echo back to sender)
     PacketWriter writer;
@@ -1267,7 +1292,7 @@ void GameServer::SendWorldSnapshot(ConnectedPlayer& player) {
 
     for (auto& [entityId, entity] : m_entities) {
         // Skip entities owned by disconnected players (orphans from stale saves)
-        if (entity.owner != 0 && !GetPlayer(entity.owner)) {
+        if (entity.owner != 0 && !FindPlayer(entity.owner)) {
             skippedOrphan++;
             continue;
         }
@@ -1384,14 +1409,14 @@ void GameServer::SendTo(PlayerID id, const uint8_t* data, size_t len, int channe
 
 // ── Helpers ──
 
-ConnectedPlayer* GameServer::GetPlayer(ENetPeer* peer) {
+ConnectedPlayer* GameServer::FindPlayer(ENetPeer* peer) {
     if (!peer || !peer->data) return nullptr;
     PlayerID id = static_cast<PlayerID>(reinterpret_cast<uintptr_t>(peer->data));
     auto it = m_players.find(id);
     return it != m_players.end() ? &it->second : nullptr;
 }
 
-ConnectedPlayer* GameServer::GetPlayer(PlayerID id) {
+ConnectedPlayer* GameServer::FindPlayer(PlayerID id) {
     auto it = m_players.find(id);
     return it != m_players.end() ? &it->second : nullptr;
 }
@@ -1402,17 +1427,95 @@ PlayerID GameServer::NextPlayerId() {
 
 // ── Admin Commands ──
 
-void GameServer::KickPlayer(PlayerID id, const std::string& reason) {
+bool GameServer::KickPlayer(PlayerID id, const std::string& reason) {
     std::lock_guard lock(m_mutex);
-    auto* player = GetPlayer(id);
+    auto* player = FindPlayer(id);
     if (!player) {
         spdlog::warn("GameServer: Player {} not found", id);
-        return;
+        return false;
     }
 
     spdlog::info("GameServer: Kicking player '{}' ({})", player->name, reason);
     BroadcastSystemMessage(player->name + " was kicked: " + reason);
     enet_peer_disconnect(player->peer, 0);
+    return true;
+}
+
+// ── script::IScriptHost adapter ──
+// Bridges KenshiMP.Script's engine-agnostic API onto this server's real
+// player/entity state. See KenshiMP.Script/include/kmp/script/script_types.h.
+
+void GameServer::Broadcast(const std::string& message) {
+    BroadcastSystemMessage(message);
+}
+
+bool GameServer::SendToPlayer(PlayerID playerId, const std::string& message) {
+    std::lock_guard lock(m_mutex);
+    auto* player = FindPlayer(playerId);
+    if (!player) return false;
+
+    PacketWriter writer;
+    writer.WriteHeader(MessageType::S2C_SystemMessage);
+    writer.WriteU32(0); // system
+    writer.WriteString(message);
+    SendTo(playerId, writer.Data(), writer.Size(), KMP_CHANNEL_RELIABLE_ORDERED, ENET_PACKET_FLAG_RELIABLE);
+    return true;
+}
+
+std::vector<script::ScriptPlayerInfo> GameServer::GetPlayers() {
+    std::lock_guard lock(m_mutex);
+    std::vector<script::ScriptPlayerInfo> out;
+    out.reserve(m_players.size());
+    for (auto& [id, p] : m_players) {
+        out.push_back(script::ScriptPlayerInfo{id, p.name, p.position.x, p.position.y, p.position.z, p.ping});
+    }
+    return out;
+}
+
+std::optional<script::ScriptPlayerInfo> GameServer::GetPlayer(PlayerID playerId) {
+    std::lock_guard lock(m_mutex);
+    auto* p = FindPlayer(playerId);
+    if (!p) return std::nullopt;
+    return script::ScriptPlayerInfo{p->id, p->name, p->position.x, p->position.y, p->position.z, p->ping};
+}
+
+std::optional<script::ScriptEntityInfo> GameServer::GetEntity(EntityID entityId) {
+    std::lock_guard lock(m_mutex);
+    auto it = m_entities.find(entityId);
+    if (it == m_entities.end()) return std::nullopt;
+    const ServerEntity& e = it->second;
+    float avgHealth = 0.f;
+    for (float h : e.health) avgHealth += h;
+    avgHealth /= 7.f;
+    return script::ScriptEntityInfo{e.id, e.owner, static_cast<uint8_t>(e.type),
+                                     e.position.x, e.position.y, e.position.z, avgHealth, e.alive};
+}
+
+bool GameServer::TeleportEntity(EntityID entityId, float x, float y, float z) {
+    std::lock_guard lock(m_mutex);
+    auto it = m_entities.find(entityId);
+    if (it == m_entities.end()) return false;
+
+    // Updates the server's authoritative record, which reaches every OTHER
+    // client on the next BroadcastPositions() tick. There is currently no
+    // wire message that tells the owning client to snap its own local game
+    // object (that would need a new S2C type handled in KenshiMP.Core,
+    // which is out of scope for the server-only scripting layer — see
+    // docs/docs_serverside_scripting_reference.md).
+    it->second.position = Vec3(x, y, z);
+    it->second.zone = ZoneCoord::FromWorldPos(it->second.position);
+    return true;
+}
+
+bool GameServer::GiveItem(EntityID entityId, uint32_t /*itemTemplateId*/, uint32_t /*quantity*/) {
+    // No wire message exists for the server to grant inventory items to a
+    // client — item state is entirely client-authoritative today (see
+    // C2S_ItemPickup/C2S_ItemDrop). Implementing this needs a new protocol
+    // message + KenshiMP.Core handler, tracked as future work in the
+    // scripting reference doc rather than silently faked here.
+    if (m_entities.find(entityId) == m_entities.end()) return false;
+    spdlog::warn("GameServer: kmp.giveItem() called but is not yet supported by the network protocol");
+    return false;
 }
 
 void GameServer::BroadcastSystemMessage(const std::string& message) {
@@ -1527,6 +1630,8 @@ void GameServer::HandleItemPickup(ConnectedPlayer& player, PacketReader& reader)
     writer.WriteRaw(&update, sizeof(update));
     BroadcastExcept(player.id, writer.Data(), writer.Size(),
                    KMP_CHANNEL_RELIABLE_UNORDERED, ENET_PACKET_FLAG_RELIABLE);
+
+    script::ScriptEngine::Get().EmitItemPickup(player.id, msg.entityId, msg.itemTemplateId);
 }
 
 void GameServer::HandleItemDrop(ConnectedPlayer& player, PacketReader& reader) {
@@ -1562,6 +1667,8 @@ void GameServer::HandleItemDrop(ConnectedPlayer& player, PacketReader& reader) {
     writer.WriteRaw(&update, sizeof(update));
     BroadcastExcept(player.id, writer.Data(), writer.Size(),
                    KMP_CHANNEL_RELIABLE_UNORDERED, ENET_PACKET_FLAG_RELIABLE);
+
+    script::ScriptEngine::Get().EmitItemDrop(player.id, msg.entityId, msg.itemTemplateId);
 }
 
 void GameServer::HandleTradeRequest(ConnectedPlayer& player, PacketReader& reader) {
@@ -2089,7 +2196,7 @@ void GameServer::HandleAdminCommand(ConnectedPlayer& player, PacketReader& reade
 
     switch (msg.commandType) {
     case 0: { // Kick
-        auto* target = GetPlayer(msg.targetPlayerId);
+        auto* target = FindPlayer(msg.targetPlayerId);
         if (target && target->id != m_hostPlayerId) {
             std::string reason = msg.textParam[0] ? msg.textParam : "Kicked by host";
             spdlog::info("GameServer: Host kicked player '{}': {}", target->name, reason);
